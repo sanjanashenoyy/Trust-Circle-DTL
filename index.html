@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trust Circle | Share more, spend less</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+</head>
+<body>
+  <main class="auth-gate" id="authGate" hidden>
+    <section class="auth-card">
+      <a class="brand auth-brand" href="#" aria-label="Trust Circle home"><span class="brand-mark">tc</span><span>trust<span class="brand-light">circle</span></span></a>
+      <p class="eyebrow">COMMUNITY-POWERED SHARING</p>
+      <h1>Better everyday, <span>together.</span></h1>
+      <p class="muted">Sign in to find rides and share food or grocery orders with your communities.</p>
+      <div class="auth-message" id="authMessage" role="status"></div>
+      <section id="setupNotice" class="setup-notice" hidden>
+        <h2>One-time setup needed</h2>
+        <p>Connect a Supabase project to enable real accounts and shared data. Follow the setup guide in README.md and add your project URL and public anon key to <code>config.js</code>.</p>
+      </section>
+      <div id="authForm">
+        <button class="primary-button auth-google" id="googleSignIn">Continue with Google</button>
+        <div class="auth-divider"><span>or sign in with email</span></div>
+        <form id="authFormEmail">
+          <label for="signInEmail">Email address</label>
+          <input id="signInEmail" type="email" autocomplete="email" placeholder="you@example.com" required>
+          <button class="primary-button auth-email" id="emailSignIn" type="submit">Email me a sign-in link</button>
+        </form>
+        <p class="auth-footnote">Passwordless sign-in. We never store your password.</p>
+      </div>
+    </section>
+  </main>
+  <div class="app-shell" id="appShell" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Trust Circle home">
+        <span class="brand-mark">tc</span>
+        <span>trust<span class="brand-light">circle</span></span>
+      </a>
+      <div class="workspace-label">YOUR COMMUNITY</div>
+      <div class="community-card">
+        <div class="community-avatar" id="communityAvatar">TC</div>
+        <div class="community-meta"><strong id="communityName">Loading...</strong><small id="communityType">Your community</small></div>
+        <select id="communitySelect" aria-label="Select community" hidden></select>
+      </div>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-link active" data-view="home"><span>⌂</span> Overview</button>
+        <button class="nav-link" data-view="rides"><span>↗</span> Shared rides</button>
+        <button class="nav-link" data-view="orders"><span>▦</span> Shared orders</button>
+        <button class="nav-link" data-view="activity"><span>◷</span> My activity</button>
+        <button class="nav-link" data-view="trust"><span>♧</span> Trust & privacy</button>
+        <button class="nav-link" data-view="moderation" id="moderationNav" hidden><span>⚑</span> Reports</button>
+      </nav>
+      <div class="community-actions"><button class="text-link" id="joinCommunityButton">Explore communities</button><button class="text-link" id="createCommunityButton">＋ Create community</button><button class="text-link" id="reviewCommunityRequests" hidden>Review join requests</button></div>
+      <div class="sidebar-bottom">
+        <div class="help-card"><span class="help-icon">✦</span><strong>Sharing starts with trust.</strong><p>Connect with people in communities you know.</p></div>
+        <div class="profile-row"><div class="profile-avatar" id="profileInitials">U</div><div class="profile-meta"><strong id="profileName">Loading...</strong><small>Community member</small></div><button class="sign-out-button" id="signOutButton">Sign out</button></div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark">tc</span><strong>trustcircle</strong></div>
+        <div class="breadcrumb"><span id="headerCommunityName">Trust Circle</span> <span>/</span> <strong id="breadcrumbCurrent">Overview</strong></div>
+        <div class="top-actions"><button class="mobile-community-action" id="joinCommunityHeader">Explore</button><button class="mobile-community-action" id="createCommunityHeader">Create</button><span class="demo-pill"><i></i> Connected</span><button class="icon-button notification-button" id="notificationButton" title="In-app notifications"><span aria-hidden="true">♧</span><span id="notificationCount" class="notification-count"></span></button><div class="top-avatar" id="topInitials">U</div></div>
+      </header>
+      <aside class="notification-panel" id="notificationPanel"><div class="panel-heading"><div><h3>Notifications</h3><small>In-app updates appear here.</small></div><button class="text-link" id="closeNotifications">Close</button></div><div id="notificationList"></div></aside>
+
+      <section class="view active" id="homeView">
+        <div class="welcome-row">
+          <div><p class="eyebrow">YOUR COMMUNITY IS MOVING</p><h1>Welcome, <span id="welcomeName">there</span> <span>✦</span></h1><p class="muted">Small connections. Easier journeys. Better everyday sharing.</p></div>
+          <button class="primary-button" id="quickOffer">＋ Offer a ride</button>
+        </div>
+        <div class="hero-card">
+          <div class="hero-copy"><span class="hero-tag">THE POWER OF SHARING</span><h2>Going somewhere?<br><em>Go together.</em></h2><p>Find familiar faces heading your way, or team up on an everyday order.</p><div class="hero-actions"><button class="white-button" data-go="rides">Find a ride <span>→</span></button><button class="hero-text-button" data-go="orders">Explore shared orders</button></div></div>
+          <div class="hero-art" aria-hidden="true"><div class="sun"></div><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="art-person person-one">S</div><div class="art-person person-two">A</div><div class="art-person person-three">R</div><div class="art-car">↗</div><div class="art-label">same way, together</div></div>
+        </div>
+
+        <div class="section-heading"><div><p class="eyebrow">YOUR COMMUNITY AT A GLANCE</p><h2>Make sharing simple</h2></div><span class="subtle-note">Live community data</span></div>
+        <div class="stats-grid">
+          <article class="stat-card"><div class="stat-icon mint">↗</div><div class="stat-number" id="rideCount">4</div><div class="stat-label">Rides available</div><div class="stat-foot">Find a seat going your way</div></article>
+          <article class="stat-card"><div class="stat-icon peach">▦</div><div class="stat-number" id="orderCount">3</div><div class="stat-label">Open group orders</div><div class="stat-foot">Split delivery costs together</div></article>
+          <article class="stat-card"><div class="stat-icon lavender">♧</div><div class="stat-number" id="circleStat">—</div><div class="stat-label">Your trusted circle</div><div class="stat-foot">Current community</div></article>
+        </div>
+
+        <div class="content-grid">
+          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">GOING YOUR WAY</p><h3>Upcoming rides</h3></div><button class="text-link" data-go="rides">See all →</button></div><div id="homeRides" class="compact-list"></div></section>
+          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">TEAM UP & SAVE</p><h3>Open group orders</h3></div><button class="text-link" data-go="orders">See all →</button></div><div id="homeOrders" class="compact-list"></div></section>
+        </div>
+        <div class="privacy-strip"><div class="privacy-symbol">⌑</div><div><strong>Your information, your choice.</strong><p>Only share the information needed to coordinate. Trust Circle does not guarantee user identity or safety.</p></div><button class="text-link" data-go="trust">Privacy settings →</button></div>
+      </section>
+
+      <section class="view" id="ridesView">
+        <div class="page-heading"><div><p class="eyebrow">SHARED MOBILITY</p><h1>Find your way together</h1><p class="muted">Discover community members travelling to a similar destination.</p></div><button class="primary-button" id="offerRideButton">＋ Offer a ride</button></div>
+        <div class="filter-bar"><label class="search-box"><span>⌕</span><input id="rideSearch" type="search" placeholder="Search destination or starting point..." /></label><select id="rideDayFilter" aria-label="Filter rides"><option value="all">All departures</option><option value="Today">Today</option><option value="Tomorrow">Tomorrow</option></select></div>
+        <div class="results-line"><strong id="rideResultsCount">0 rides</strong><span id="rideCommunityLabel">Shared in your community</span></div>
+        <div class="ride-grid" id="rideList"></div>
+      </section>
+
+      <section class="view" id="ordersView">
+        <div class="page-heading"><div><p class="eyebrow">SHARED EVERYDAY ORDERS</p><h1>Good things are better shared</h1><p class="muted">Join a food or grocery order and see an estimated split before joining.</p></div><button class="primary-button" id="createOrderButton">＋ Create an order</button></div>
+        <div class="filter-bar order-filter"><label class="search-box"><span>⌕</span><input id="orderSearch" type="search" placeholder="Search title, store or location..." /></label></div>
+        <div class="order-intro"><div><span class="intro-icon">▦</span><strong>One shared order, fewer separate deliveries.</strong><p>Cost splits are estimates only. Trust Circle does not collect payments.</p></div></div>
+        <div class="order-grid" id="orderList"></div>
+      </section>
+
+      <section class="view" id="activityView">
+        <div class="page-heading"><div><p class="eyebrow">YOUR REQUESTS</p><h1>My activity</h1><p class="muted">Track your ride and group order participation.</p></div></div>
+        <div class="activity-list" id="communityMemberships"></div>
+        <div class="activity-list" id="activityList"><p class="empty-state">Loading your activity...</p></div>
+        <div class="section-heading"><div><p class="eyebrow">AFTER SHARING</p><h2>Confirm and rate</h2></div></div>
+        <p class="muted activity-hint">After an activity's scheduled time, both people confirm they shared it. Then each can leave one private 1–5 star rating for the other.</p>
+        <div class="activity-list" id="reviewPartners"><p class="empty-state">Loading shared activities...</p></div>
+        <div class="section-heading"><div><p class="eyebrow">YOU'RE ORGANISING</p><h2>Participation requests</h2></div></div>
+        <div class="activity-list" id="organizerRequests"><p class="empty-state">Loading requests...</p></div>
+      </section>
+
+      <section class="view" id="moderationView">
+        <div class="page-heading"><div><p class="eyebrow">PLATFORM ADMIN</p><h1>Review reports</h1><p class="muted">Report access is restricted to designated platform administrators.</p></div></div>
+        <div class="activity-list" id="reportList"><p class="empty-state">Loading reports...</p></div>
+      </section>
+
+      <section class="view" id="trustView">
+        <div class="page-heading"><div><p class="eyebrow">SAFETY & CONTROL</p><h1>Trust is a shared choice</h1><p class="muted">Decide what information is visible to other community members.</p></div></div>
+        <div class="trust-layout">
+          <section class="panel privacy-panel"><div class="panel-heading"><div><p class="eyebrow">YOUR PRIVACY CONTROLS</p><h3>Information sharing</h3></div><span class="safe-label">● You’re in control</span></div>
+            <div class="setting-row"><div><strong>Display name</strong><p>Your name is shown to active members of shared communities.</p></div><span class="safe-label">Community only</span></div>
+            <div class="setting-row"><div><strong>Circle Her opt-in</strong><p>Optional self-attestation preference, not identity verification or a safety guarantee. No documents are collected.</p></div><label class="switch"><input type="checkbox" id="circleHerToggle"><span></span></label></div>
+            <div class="setting-row"><div><strong>Profile</strong><p>Update the name shown to members of your shared communities.</p></div><button class="secondary-button" id="editProfileButton">Edit name</button></div>
+            <div class="setting-row"><div><strong>Blocked members</strong><p>Manage accounts you've blocked.</p></div><button class="secondary-button" id="manageBlocksButton">Manage blocks</button></div>
+            <div class="settings-feedback">Profile and Circle Her preferences are stored securely in the community database.</div>
+          </section>
+          <section class="panel trust-info"><div class="trust-badge-large">♧</div><h3>Built around familiar circles</h3><p>Your access is restricted by community membership and database security policies.</p><ul><li><span>✓</span> Listings are community scoped</li><li><span>✓</span> Participation is checked server-side</li><li><span>✓</span> Notifications are private to you</li><li><span>✓</span> Reports are stored for moderation</li></ul><div class="demo-warning">Circle Her is an opt-in preference, not verified eligibility and not a promise of safety. Payments and live location tracking are not supported.</div></section>
+        </div>
+      </section>
+      <footer class="footer"><span>© 2026 Trust Circle · Design Thinking Lab</span><span>Designed for community sharing</span></footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="rideModal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rideModalTitle"><div class="modal-header"><div><p class="eyebrow">COMMUNITY MOBILITY</p><h2 id="rideModalTitle">Offer a ride</h2><p class="muted">Share the basics so others can find a seat.</p></div><button class="close-button" data-close="rideModal" aria-label="Close">×</button></div>
+      <form id="rideForm" class="form-grid">
+        <label class="full-width">Ride title<input name="title" required placeholder="e.g. Evening commute to Majestic"></label>
+        <label>Starting point<input name="from" required placeholder="e.g. RVCE Main Gate"></label>
+        <label>Destination<input name="to" required placeholder="e.g. Orion Mall"></label>
+        <label>Departure date<input name="date" type="date" required></label>
+        <label>Departure time<input name="time" type="time" required value="17:30"></label>
+        <label>Available seats<input name="seats" type="number" min="1" max="12" value="2" required></label>
+        <label>Contribution per person (₹)<input name="price" type="number" min="0" step="0.01" placeholder="Optional"></label>
+        <label class="full-width checkbox-label"><input id="rideWomenOnly" type="checkbox"> Circle Her opt-in listing</label>
+        <label class="full-width">Note (optional)<input name="note" placeholder="e.g. Leaving after class"></label>
+        <div class="form-actions full-width"><button type="button" class="secondary-button" data-close="rideModal">Cancel</button><button type="submit" class="primary-button" id="saveRideButton">Publish ride</button></div>
+      </form>
+    </div>
+  </div>
+  <div class="modal-backdrop" id="orderModal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="orderModalTitle"><div class="modal-header"><div><p class="eyebrow">SHARED EVERYDAY ORDER</p><h2 id="orderModalTitle">Create an order</h2><p class="muted">Set the basics for a food or grocery group.</p></div><button class="close-button" data-close="orderModal" aria-label="Close">×</button></div>
+      <form id="orderForm" class="form-grid">
+        <label class="full-width">Order title<input name="title" required placeholder="e.g. Weekend grocery run"></label>
+        <label>Order type<select name="kind"><option value="food">Food</option><option value="grocery">Grocery</option></select></label>
+        <label>Store or restaurant<input name="store" required placeholder="e.g. BigBasket or local restaurant"></label>
+        <label>Delivery location<input name="location" required placeholder="e.g. RVCE Hostel"></label>
+        <label>Order deadline<input name="deadline" type="datetime-local" required></label>
+        <label>Participant goal<input name="goal" type="number" min="2" max="30" value="4" required></label>
+        <label>Estimated total (₹)<input name="amount" type="number" min="1" value="1000" required></label>
+        <label class="full-width checkbox-label"><input id="orderWomenOnly" type="checkbox"> Circle Her opt-in listing</label>
+        <label class="full-width">Details (optional)<input name="details" placeholder="Items, delivery instructions or meeting point"></label>
+        <div class="form-actions full-width"><button type="button" class="secondary-button" data-close="orderModal">Cancel</button><button type="submit" class="primary-button" id="saveOrderButton">Publish order</button></div>
+      </form>
+    </div>
+  </div>
+  <div class="modal-backdrop" id="communityModal" aria-hidden="true">
+    <div class="modal community-modal" role="dialog" aria-modal="true" aria-labelledby="communityModalTitle">
+      <div class="modal-header"><div><p class="eyebrow">FIND YOUR PEOPLE</p><h2 id="communityModalTitle">Communities</h2><p class="muted">Communities are discoverable; rides and orders stay member-only.</p></div><button class="close-button" data-close="communityModal" aria-label="Close">×</button></div>
+      <label class="search-box community-search"><span>⌕</span><input id="communitySearch" type="search" placeholder="Search communities..." /></label>
+      <div class="community-directory" id="communityDirectory"><p class="empty-state">Loading communities...</p></div>
+      <details class="create-community-details" id="createCommunityDetails">
+        <summary>Create a community</summary>
+        <form id="communityForm" class="form-grid">
+          <label class="full-width">Community name<input name="name" required minlength="2" maxlength="100" placeholder="e.g. RVCE Computing Club"></label>
+          <label>Community type<select name="type"><option value="college">College</option><option value="workplace">Workplace</option><option value="residential">Residential</option><option value="neighbourhood">Neighbourhood</option><option value="club">Club</option><option value="private">Private group</option></select></label>
+          <label>Who can join?<select name="joinMode"><option value="open">Anyone signed in</option><option value="approval">Admin approval required</option></select></label>
+          <label class="full-width">Description (optional)<input name="description" maxlength="500" placeholder="What is this community for?"></label>
+          <div class="form-actions full-width"><button type="submit" class="primary-button">Create community</button></div>
+        </form>
+      </details>
+    </div>
+  </div>
+  <div class="modal-backdrop" id="ratingModal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ratingModalTitle">
+      <div class="modal-header"><div><p class="eyebrow">COMMUNITY TRUST</p><h2 id="ratingModalTitle">Rate your experience</h2><p class="muted" id="ratingPersonLabel"></p></div><button class="close-button" data-close="ratingModal" aria-label="Close">×</button></div>
+      <form id="ratingForm" class="form-grid">
+        <label class="full-width">Rating<select name="stars" required><option value="5">★★★★★ — Great experience</option><option value="4">★★★★ — Good</option><option value="3">★★★ — Okay</option><option value="2">★★ — Difficult</option><option value="1">★ — Poor</option></select></label>
+        <label class="full-width">Comment (optional)<textarea name="comment" maxlength="500" rows="3" placeholder="Share a respectful, useful note"></textarea></label>
+        <div class="form-actions full-width"><button type="button" class="secondary-button" data-close="ratingModal">Cancel</button><button type="submit" class="primary-button">Submit rating</button></div>
+      </form>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="script.js"></script>
+</body>
+</html>

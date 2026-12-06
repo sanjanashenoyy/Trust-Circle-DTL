@@ -1,0 +1,4 @@
+window.TRUST_CIRCLE_CONFIG = {
+  supabaseUrl: "https://oisxppdggerxbcohtmvo.supabase.co",
+  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pc3hwcGRnZ2VyeGJjb2h0bXZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwOTY5MTMsImV4cCI6MjExMTY3MjkxM30.b20UmvWRpHLkZ6T_7UVi3qblPms1sPU_4mB7hQugq8U"
+};
