@@ -693,13 +693,6 @@
       const { error } = await supabaseClient.auth.signOut();
       if (error) showError(error);
     });
-    $("#googleSignIn").addEventListener("click", async () => {
-      const { error } = await supabaseClient.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: window.location.origin + window.location.pathname }
-      });
-      if (error) showError(error);
-    });
     $("#authFormEmail").addEventListener("submit", handleSignIn);
     $("#notificationButton").addEventListener("click", () => $("#notificationPanel").classList.toggle("open"));
     $("#closeNotifications").addEventListener("click", () => $("#notificationPanel").classList.remove("open"));

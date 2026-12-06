@@ -146,9 +146,7 @@ body{background:var(--bg);color:var(--ink);font-family:"DM Sans",sans-serif}
 .auth-card h1{font:800 clamp(30px,7vw,46px)/1 "Archivo Black","Manrope",sans-serif;text-transform:uppercase;letter-spacing:-2px;margin:12px 0}
 .auth-card h1 span{color:var(--green)}
 .auth-card .muted{margin:14px 0 24px}
-.auth-google,.auth-email{width:100%;min-height:46px}
-.auth-divider{display:flex;align-items:center;gap:12px;margin:20px 0;color:var(--muted);font-size:11px}
-.auth-divider:before,.auth-divider:after{content:"";height:1px;background:var(--line);flex:1}
+.auth-email{width:100%;min-height:46px}
 #authFormEmail label{display:block;font-size:11px;font-weight:700;margin-bottom:7px}
 #authFormEmail input{width:100%;padding:12px;border:1px solid var(--line);border-radius:4px;margin-bottom:12px}
 .auth-footnote,.auth-message{font-size:11px;color:var(--muted);line-height:1.55}
