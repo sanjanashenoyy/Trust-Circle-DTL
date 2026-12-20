@@ -22,6 +22,7 @@
   let notifications = [];
   let ratingSummaries = new Map();
   let ratingTarget;
+  let chatTarget;
   let realtimeChannel;
 
   const toast = message => {
@@ -102,6 +103,7 @@
     supabaseClient = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
     });
+    loadPublicFeedback();
     $("#reportList").addEventListener("click", event => {
       const button = event.target.closest("[data-report-status]");
       if (button) updateReportStatus(button.dataset.reportId, button.dataset.reportStatus);
@@ -156,6 +158,7 @@
       renderAll();
     }
     await loadNotifications();
+    await loadMyAppFeedback();
     subscribeToChanges();
   }
 
@@ -238,6 +241,9 @@
       .on("postgres_changes", { event: "*", schema: "public", table: "rides" }, () => refreshCommunityData().catch(showError))
       .on("postgres_changes", { event: "*", schema: "public", table: "group_orders" }, () => refreshCommunityData().catch(showError))
       .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${currentUser.id}` }, () => loadNotifications())
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "activity_messages" }, () => {
+        if (chatTarget) loadActivityMessages().catch(showError);
+      })
       .subscribe();
   }
 
@@ -312,13 +318,14 @@
 
   async function renderActivity() {
     if (!currentUser) return;
-    const [rideResult, orderResult, pendingRideResult, pendingOrderResult, membershipResult, reviewResult] = await Promise.all([
+    const [rideResult, orderResult, pendingRideResult, pendingOrderResult, membershipResult, reviewResult, chatsResult] = await Promise.all([
       supabaseClient.from("ride_participants").select("id,status,created_at,rides(id,title,from_location,to_location,departure_at,created_by,profiles!rides_created_by_fkey(display_name))").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
       supabaseClient.from("order_participants").select("id,status,preferences,created_at,group_orders(id,title,store_name,deadline,created_by,profiles!group_orders_created_by_fkey(display_name))").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
       supabaseClient.from("ride_participants").select("id,user_id,status,created_at,profiles!ride_participants_user_id_fkey(display_name),rides!inner(id,title,created_by)").eq("status", "pending"),
       supabaseClient.from("order_participants").select("id,user_id,status,preferences,created_at,profiles!order_participants_user_id_fkey(display_name),group_orders!inner(id,title,created_by)").eq("status", "pending"),
       supabaseClient.from("community_members").select("status,created_at,communities(name)").eq("user_id", currentUser.id).neq("status", "active"),
-      supabaseClient.rpc("get_review_partners")
+      supabaseClient.rpc("get_review_partners"),
+      supabaseClient.rpc("get_activity_chats")
     ]);
     if (rideResult.error) return showError(rideResult.error);
     if (orderResult.error) return showError(orderResult.error);
@@ -326,11 +333,13 @@
     if (pendingOrderResult.error) return showError(pendingOrderResult.error);
     if (membershipResult.error) return showError(membershipResult.error);
     if (reviewResult.error) return showError(reviewResult.error);
+    if (chatsResult.error) return showError(chatsResult.error);
     const rows = [
       ...(rideResult.data || []).map(item => ({ ...item, type: "Ride", listing: item.rides })),
       ...(orderResult.data || []).map(item => ({ ...item, type: "Order", listing: item.group_orders }))
     ].filter(item => item.listing).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     $("#communityMemberships").innerHTML = (membershipResult.data || []).map(item => `<article class="activity-card"><div><span class="community-tag">Community</span><h3>${escapeHTML(item.communities?.name || "Community")}</h3><small>Membership request ${escapeHTML(item.status)} · ${new Date(item.created_at).toLocaleDateString()}</small></div></article>`).join("");
+    renderActivityChats(chatsResult.data || []);
     $("#activityList").innerHTML = rows.length ? rows.map(item => `<article class="activity-card"><div><span class="community-tag">${item.type}</span><h3>${escapeHTML(item.listing.title)}</h3><p>${item.type === "Ride" ? `${escapeHTML(item.listing.from_location)} → ${escapeHTML(item.listing.to_location)}` : escapeHTML(item.listing.store_name)}</p><small>Organiser: ${escapeHTML(item.listing.profiles?.display_name || "Community member")}</small>${item.type === "Order" && item.preferences ? `<small>My order details: ${escapeHTML(item.preferences)}</small>` : ""}</div><span class="status-pill status-${item.status}">${escapeHTML(item.status)}</span><button class="join-button" data-leave-type="${item.type.toLowerCase()}" data-leave-id="${item.id}" ${["withdrawn","cancelled","rejected"].includes(item.status) ? "disabled" : ""}>Leave</button></article>`).join("") : `<p class="empty-state">You haven't requested to join any rides or orders yet.</p>`;
     const requests = [
       ...(pendingRideResult.data || []).filter(item => item.rides?.created_by === currentUser.id).map(item => ({ ...item, type: "ride", listing: item.rides })),
@@ -338,6 +347,152 @@
     ];
     $("#organizerRequests").innerHTML = requests.length ? requests.map(item => `<article class="activity-card"><div><span class="community-tag">${item.type === "ride" ? "Ride" : "Order"}</span><h3>${escapeHTML(item.profiles?.display_name || "Community member")} requested to join</h3><p>${escapeHTML(item.listing.title)}</p>${item.type === "order" && item.preferences ? `<small>Order details: ${escapeHTML(item.preferences)}</small>` : ""}<small>${new Date(item.created_at).toLocaleString()}</small></div><button class="join-button" data-request-action="approved" data-request-type="${item.type}" data-request-id="${item.id}">Approve</button><button class="join-button reject-button" data-request-action="rejected" data-request-type="${item.type}" data-request-id="${item.id}">Decline</button></article>`).join("") : `<p class="empty-state">No pending requests for your listings.</p>`;
     renderReviewPartners(reviewResult.data || []);
+  }
+
+  function renderActivityChats(chats) {
+    $("#activityChats").innerHTML = chats.length ? chats.map(chat => `<article class="activity-card">
+      <div><span class="community-tag">${chat.listing_type === "ride" ? "Ride" : "Order"} · ${escapeHTML(chat.listing_title)}</span>
+      <h3>${escapeHTML(chat.other_name)}</h3><small>${formatDateTime(chat.activity_at)}</small></div>
+      <button class="join-button" data-open-chat="${escapeHTML(JSON.stringify(chat))}">Open private chat</button>
+    </article>`).join("") : `<p class="empty-state">Chats appear here after an organiser approves your ride or order request.</p>`;
+  }
+
+  async function openActivityChat(target) {
+    chatTarget = target;
+    $("#chatModalTitle").textContent = target.other_name;
+    $("#chatActivityLabel").textContent = `${target.listing_type === "ride" ? "RIDE" : "ORDER"} · ${target.listing_title}`;
+    $("#chatPartnerLabel").textContent = "Private one-to-one chat with your approved activity partner";
+    $("#chatMessages").innerHTML = `<p class="empty-state">Loading messages...</p>`;
+    setModalOpen("chatModal", true);
+    await Promise.all([loadActivityMessages(), loadContactExchange()]);
+  }
+
+  async function loadActivityMessages() {
+    if (!chatTarget) return;
+    const { data, error } = await supabaseClient.from("activity_messages")
+      .select("sender_id,recipient_id,body,created_at")
+      .eq("listing_type", chatTarget.listing_type)
+      .eq("listing_id", chatTarget.listing_id)
+      .or(`and(sender_id.eq.${currentUser.id},recipient_id.eq.${chatTarget.other_user_id}),and(sender_id.eq.${chatTarget.other_user_id},recipient_id.eq.${currentUser.id})`)
+      .order("created_at", { ascending: true })
+      .limit(100);
+    if (error) {
+      $("#chatMessages").innerHTML = `<p class="empty-state">Could not load messages. ${escapeHTML(error.message)}</p>`;
+      return;
+    }
+    $("#chatMessages").innerHTML = data?.length ? data.map(message => `<article class="chat-message ${message.sender_id === currentUser.id ? "sent" : "received"}">
+      <p>${escapeHTML(message.body)}</p><time>${new Date(message.created_at).toLocaleString()}</time>
+    </article>`).join("") : `<p class="empty-state">No messages yet. Send a note to coordinate your activity.</p>`;
+    $("#chatMessages").scrollTop = $("#chatMessages").scrollHeight;
+  }
+
+  async function sendChatMessage(event) {
+    event.preventDefault();
+    if (!chatTarget) return;
+    const form = event.currentTarget;
+    const body = new FormData(form).get("body").toString().trim();
+    if (!body) return;
+    const { error } = await supabaseClient.rpc("send_activity_message", {
+      p_listing_type: chatTarget.listing_type,
+      p_listing_id: chatTarget.listing_id,
+      p_recipient_id: chatTarget.other_user_id,
+      p_body: body
+    });
+    if (error) return showError(error);
+    form.reset();
+    await loadActivityMessages();
+    await loadNotifications();
+  }
+
+  async function loadContactExchange() {
+    if (!chatTarget) return;
+    const { data, error } = await supabaseClient.rpc("get_contact_exchange", {
+      p_listing_type: chatTarget.listing_type,
+      p_listing_id: chatTarget.listing_id,
+      p_other_user_id: chatTarget.other_user_id
+    });
+    if (error) {
+      $("#contactExchange").innerHTML = `<p class="contact-status">Contact sharing could not be loaded. ${escapeHTML(error.message)}</p>`;
+      return;
+    }
+    const status = data?.[0] || {};
+    if (status.my_consented && status.other_consented) {
+      $("#contactExchange").innerHTML = `<div class="contact-status"><strong>Contact exchange is active</strong><p>${escapeHTML(chatTarget.other_name)}'s phone: <a href="tel:${escapeHTML(status.other_phone)}">${escapeHTML(status.other_phone)}</a></p><small>Both agreed. A number already seen cannot be recalled; share carefully.</small><button class="text-link" data-contact-action="withdraw">Stop future sharing</button></div>`;
+    } else if (status.my_consented) {
+      $("#contactExchange").innerHTML = `<div class="contact-status"><strong>Waiting for ${escapeHTML(chatTarget.other_name)}</strong><p>Your number stays private until they agree too.</p><button class="text-link" data-contact-action="withdraw">Withdraw my consent</button></div>`;
+    } else if (status.other_consented) {
+      $("#contactExchange").innerHTML = `<div class="contact-status"><strong>${escapeHTML(chatTarget.other_name)} wants to exchange phone numbers</strong><p>Your number will be shared only if you agree. Both people must have saved a number.</p><button class="join-button" data-contact-action="accept">Agree to exchange</button></div>`;
+    } else {
+      $("#contactExchange").innerHTML = `<div class="contact-status"><strong>Optional phone exchange</strong><p>Both people must save a number and explicitly agree before either number is shown. Set yours in Trust & privacy first.</p><button class="join-button" data-contact-action="request">Request phone exchange</button></div>`;
+    }
+  }
+
+  async function updateContactExchange(action) {
+    if (!chatTarget) return;
+    let result;
+    if (action === "request") {
+      result = await supabaseClient.rpc("request_contact_exchange", {
+        p_listing_type: chatTarget.listing_type,
+        p_listing_id: chatTarget.listing_id,
+        p_other_user_id: chatTarget.other_user_id
+      });
+    } else {
+      result = await supabaseClient.rpc("respond_contact_exchange", {
+        p_listing_type: chatTarget.listing_type,
+        p_listing_id: chatTarget.listing_id,
+        p_other_user_id: chatTarget.other_user_id,
+        p_share: action === "accept"
+      });
+    }
+    if (result.error) return showError(result.error);
+    await loadContactExchange();
+    await loadNotifications();
+    toast(action === "withdraw" ? "Your contact-sharing consent was withdrawn." : "Contact-sharing preference saved.");
+  }
+
+  async function loadPublicFeedback() {
+    const { data, error } = await supabaseClient.rpc("list_public_feedback");
+    if (error) {
+      console.error(error);
+      ["#authPublicFeedbackList", "#appPublicFeedbackList"].forEach(selector => {
+        const node = $(selector);
+        if (node) node.innerHTML = `<p class="empty-state">User feedback could not be loaded.</p>`;
+      });
+      return;
+    }
+    const renderReviews = reviews => reviews?.length ? reviews.map(item => `<article class="public-review">
+      <div class="public-review-heading"><strong>${escapeHTML(item.first_name)}</strong><span>${"★".repeat(item.stars)}${"☆".repeat(5 - item.stars)}</span></div>
+      <p>${escapeHTML(item.comment)}</p><time>${new Date(item.created_at).toLocaleDateString()}</time>
+    </article>`).join("") : `<p class="empty-state">No public reviews yet. Be the first to share feedback.</p>`;
+    $("#authPublicFeedbackList").innerHTML = renderReviews(data?.slice(0, 3));
+    $("#appPublicFeedbackList").innerHTML = renderReviews(data);
+  }
+
+  async function loadMyAppFeedback() {
+    const { data, error } = await supabaseClient.rpc("get_my_app_feedback");
+    if (error) return showError(error);
+    const previous = data?.[0];
+    if (!previous) return;
+    const form = $("#appFeedbackForm");
+    form.elements.stars.value = String(previous.stars);
+    form.elements.comment.value = previous.comment;
+    $("#publishAppFeedback").checked = previous.is_public;
+  }
+
+  async function submitAppFeedback(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const publish = $("#publishAppFeedback").checked;
+    if (publish && !window.confirm("Publish this review with your first name so anyone can read it, including people who are not signed in?")) return;
+    const { error } = await supabaseClient.rpc("submit_app_feedback", {
+      p_stars: Number(values.get("stars")),
+      p_comment: values.get("comment").toString().trim(),
+      p_publish: publish
+    });
+    if (error) return showError(error);
+    await Promise.all([loadPublicFeedback(), loadMyAppFeedback()]);
+    toast(publish ? "Your public review was published." : "Your private feedback was saved.");
   }
 
   function renderReviewPartners(partners) {
@@ -624,15 +779,26 @@
     $("#rideForm").addEventListener("submit", createRide);
     $("#orderForm").addEventListener("submit", createOrder);
     $("#ratingForm").addEventListener("submit", submitRating);
+    $("#appFeedbackForm").addEventListener("submit", submitAppFeedback);
+    $("#chatForm").addEventListener("submit", sendChatMessage);
     $("#quickOffer").addEventListener("click", () => prepareRideEditor());
     $("#offerRideButton").addEventListener("click", () => prepareRideEditor());
     $("#createOrderButton").addEventListener("click", () => prepareOrderEditor());
-    $$("[data-close]").forEach(button => button.addEventListener("click", () => setModalOpen(button.dataset.close, false)));
+    $$("[data-close]").forEach(button => button.addEventListener("click", () => {
+      setModalOpen(button.dataset.close, false);
+      if (button.dataset.close === "chatModal") chatTarget = null;
+    }));
     $$(".modal-backdrop").forEach(modal => modal.addEventListener("click", event => {
-      if (event.target === modal) setModalOpen(modal, false);
+      if (event.target === modal) {
+        setModalOpen(modal, false);
+        if (modal.id === "chatModal") chatTarget = null;
+      }
     }));
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape") $$(".modal-backdrop.open").forEach(modal => setModalOpen(modal, false));
+      if (event.key === "Escape") $$(".modal-backdrop.open").forEach(modal => {
+        setModalOpen(modal, false);
+        if (modal.id === "chatModal") chatTarget = null;
+      });
     });
 
     $("#rideList").addEventListener("click", event => {
@@ -672,6 +838,25 @@
       const rate = event.target.closest("[data-rate-partner]");
       if (confirm) confirmSharedActivity(JSON.parse(confirm.dataset.confirmPartner));
       else if (rate) openRatingForm(JSON.parse(rate.dataset.ratePartner));
+    });
+    $("#activityChats").addEventListener("click", event => {
+      const button = event.target.closest("[data-open-chat]");
+      if (button) openActivityChat(JSON.parse(button.dataset.openChat));
+    });
+    $("#contactExchange").addEventListener("click", event => {
+      const button = event.target.closest("[data-contact-action]");
+      if (button) updateContactExchange(button.dataset.contactAction);
+    });
+    $("#reportChatPartner").addEventListener("click", () => {
+      if (chatTarget) submitReport("user", chatTarget.other_user_id);
+    });
+    $("#blockChatPartner").addEventListener("click", async () => {
+      if (!chatTarget) return;
+      const partnerId = chatTarget.other_user_id;
+      if (await blockUser(partnerId)) {
+        setModalOpen("chatModal", false);
+        chatTarget = null;
+      }
     });
     $("#communitySelect").addEventListener("change", async event => {
       activeCommunity = memberships.find(item => item.community.id === event.target.value)?.community || null;
@@ -718,6 +903,7 @@
       toast("Circle Her preference saved.");
     });
     $("#editProfileButton").addEventListener("click", editProfile);
+    $("#editPrivateContactButton").addEventListener("click", editPrivateContact);
     $("#manageBlocksButton").addEventListener("click", manageBlocks);
   }
 
@@ -819,12 +1005,24 @@
     toast("Profile name updated.");
   }
 
-  async function blockUser(userId) {
-    if (!window.confirm("Block this organiser? You won't see each other's open listings or be able to join each other's activities.")) return;
-    const { error } = await supabaseClient.from("blocks").insert({ blocker_id: currentUser.id, blocked_id: userId });
+  async function editPrivateContact() {
+    const phone = window.prompt("Enter your phone number to store privately. Leave blank to remove it. It is shared only after both activity partners agree:", "");
+    if (phone === null) return;
+    const { error } = await supabaseClient.rpc("save_private_contact", { p_phone: phone.trim() });
     if (error) return showError(error);
+    toast(phone.trim() ? "Your private contact number was saved." : "Your private contact number was removed.");
+  }
+
+  async function blockUser(userId) {
+    if (!window.confirm("Block this member? You will no longer be able to message each other or join each other's activities.")) return false;
+    const { error } = await supabaseClient.from("blocks").insert({ blocker_id: currentUser.id, blocked_id: userId });
+    if (error) {
+      showError(error);
+      return false;
+    }
     await refreshCommunityData();
     toast("Member blocked.");
+    return true;
   }
 
   async function manageBlocks() {

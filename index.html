@@ -31,6 +31,10 @@
         </form>
         <p class="auth-footnote">Passwordless sign-in. We never store your password.</p>
       </div>
+      <section class="public-feedback auth-feedback">
+        <div class="section-heading"><div><p class="eyebrow">COMMUNITY FEEDBACK</p><h2>What users say</h2></div></div>
+        <div class="public-feedback-list" id="authPublicFeedbackList"><p class="empty-state">Loading user feedback...</p></div>
+      </section>
     </section>
   </main>
   <div class="app-shell" id="appShell" hidden>
@@ -89,6 +93,18 @@
           <section class="panel"><div class="panel-heading"><div><p class="eyebrow">GOING YOUR WAY</p><h3>Upcoming rides</h3></div><button class="text-link" data-go="rides">See all →</button></div><div id="homeRides" class="compact-list"></div></section>
           <section class="panel"><div class="panel-heading"><div><p class="eyebrow">TEAM UP & SAVE</p><h3>Open group orders</h3></div><button class="text-link" data-go="orders">See all →</button></div><div id="homeOrders" class="compact-list"></div></section>
         </div>
+        <section class="panel public-feedback app-feedback">
+          <div class="panel-heading"><div><p class="eyebrow">HELP US VALIDATE THE PROJECT</p><h3>Review Trust Circle</h3></div></div>
+          <p class="muted feedback-consent-copy">Share feedback about the app. It is private unless you check the box to publish it. Published reviews show your first name and are visible to anyone, including people who are not signed in.</p>
+          <form id="appFeedbackForm" class="form-grid feedback-form">
+            <label>Overall rating<select name="stars" required><option value="5">★★★★★ — Excellent</option><option value="4">★★★★ — Good</option><option value="3">★★★ — Okay</option><option value="2">★★ — Needs work</option><option value="1">★ — Poor</option></select></label>
+            <label class="full-width">Your feedback<textarea name="comment" maxlength="1200" rows="3" required placeholder="What worked well? What should we improve?"></textarea></label>
+            <label class="full-width checkbox-label"><input id="publishAppFeedback" name="publish" type="checkbox"> I agree to publish this review with my first name.</label>
+            <div class="form-actions full-width"><button type="submit" class="primary-button">Submit feedback</button></div>
+          </form>
+          <div class="section-heading feedback-list-heading"><div><p class="eyebrow">PUBLIC REVIEWS</p><h3>Feedback from users</h3></div></div>
+          <div class="public-feedback-list" id="appPublicFeedbackList"><p class="empty-state">Loading user feedback...</p></div>
+        </section>
         <div class="privacy-strip"><div class="privacy-symbol">⌑</div><div><strong>Your information, your choice.</strong><p>Only share the information needed to coordinate. Trust Circle does not guarantee user identity or safety.</p></div><button class="text-link" data-go="trust">Privacy settings →</button></div>
       </section>
 
@@ -109,6 +125,9 @@
       <section class="view" id="activityView">
         <div class="page-heading"><div><p class="eyebrow">YOUR REQUESTS</p><h1>My activity</h1><p class="muted">Track your ride and group order participation.</p></div></div>
         <div class="activity-list" id="communityMemberships"></div>
+        <div class="section-heading"><div><p class="eyebrow">APPROVED RIDES & ORDERS</p><h2>Your private chats</h2></div></div>
+        <p class="muted activity-hint">Chat is one-to-one with the organiser and is available only after your participation is approved. Phone numbers are shared only if both people agree.</p>
+        <div class="activity-list" id="activityChats"><p class="empty-state">Loading approved activities...</p></div>
         <div class="activity-list" id="activityList"><p class="empty-state">Loading your activity...</p></div>
         <div class="section-heading"><div><p class="eyebrow">AFTER SHARING</p><h2>Confirm and rate</h2></div></div>
         <p class="muted activity-hint">After an activity's scheduled time, both people confirm they shared it. Then each can leave one private 1–5 star rating for the other.</p>
@@ -129,6 +148,7 @@
             <div class="setting-row"><div><strong>Display name</strong><p>Your name is shown to active members of shared communities.</p></div><span class="safe-label">Community only</span></div>
             <div class="setting-row"><div><strong>Circle Her opt-in</strong><p>Optional self-attestation preference, not identity verification or a safety guarantee. No documents are collected.</p></div><label class="switch"><input type="checkbox" id="circleHerToggle"><span></span></label></div>
             <div class="setting-row"><div><strong>Profile</strong><p>Update the name shown to members of your shared communities.</p></div><button class="secondary-button" id="editProfileButton">Edit name</button></div>
+            <div class="setting-row"><div><strong>Private contact number</strong><p>Stored privately. It is shared with an approved activity partner only after both people agree.</p></div><button class="secondary-button" id="editPrivateContactButton">Set / change</button></div>
             <div class="setting-row"><div><strong>Blocked members</strong><p>Manage accounts you've blocked.</p></div><button class="secondary-button" id="manageBlocksButton">Manage blocks</button></div>
             <div class="settings-feedback">Profile and Circle Her preferences are stored securely in the community database.</div>
           </section>
@@ -195,6 +215,19 @@
         <label class="full-width">Rating<select name="stars" required><option value="5">★★★★★ — Great experience</option><option value="4">★★★★ — Good</option><option value="3">★★★ — Okay</option><option value="2">★★ — Difficult</option><option value="1">★ — Poor</option></select></label>
         <label class="full-width">Comment (optional)<textarea name="comment" maxlength="500" rows="3" placeholder="Share a respectful, useful note"></textarea></label>
         <div class="form-actions full-width"><button type="button" class="secondary-button" data-close="ratingModal">Cancel</button><button type="submit" class="primary-button">Submit rating</button></div>
+      </form>
+    </div>
+  </div>
+  <div class="modal-backdrop" id="chatModal" aria-hidden="true">
+    <div class="modal chat-modal" role="dialog" aria-modal="true" aria-labelledby="chatModalTitle">
+      <div class="modal-header"><div><p class="eyebrow" id="chatActivityLabel">APPROVED ACTIVITY</p><h2 id="chatModalTitle">Chat</h2><p class="muted" id="chatPartnerLabel"></p></div><button class="close-button" data-close="chatModal" aria-label="Close">×</button></div>
+      <div class="chat-safety-actions"><button class="report-link" id="reportChatPartner">Report partner</button><button class="report-link" id="blockChatPartner">Block partner</button></div>
+      <div class="contact-exchange" id="contactExchange"></div>
+      <div class="chat-messages" id="chatMessages" aria-live="polite"><p class="empty-state">Loading messages...</p></div>
+      <form id="chatForm" class="chat-form">
+        <label class="sr-only" for="chatMessageInput">Message</label>
+        <textarea id="chatMessageInput" name="body" maxlength="2000" rows="2" required placeholder="Write a message..."></textarea>
+        <button type="submit" class="primary-button">Send</button>
       </form>
     </div>
   </div>
